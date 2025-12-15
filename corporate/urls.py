@@ -89,6 +89,12 @@ from corporate.views.user_activity import get_user_activity
 from corporate.views.webhook import stripe_webhook
 from zerver.lib.rest import rest_path
 from zerver.lib.url_redirects import LANDING_PAGE_REDIRECTS
+from zerver.views.desktop_session import (
+    consume_desktop_session_view,
+    desktop_session_error_page,
+    generate_desktop_session_token_view,
+    validate_desktop_session_view,
+)
 
 i18n_urlpatterns: Any = [
     path("jobs/", TemplateView.as_view(template_name="corporate/jobs.html")),
@@ -98,6 +104,7 @@ i18n_urlpatterns: Any = [
     path("customer_portal/", customer_portal, name="customer_portal_page"),
     path("sponsorship/", sponsorship_page, name="sponsorship_request"),
     path("upgrade/", upgrade_page, name="upgrade_page"),
+    path("desktop-session/error/", desktop_session_error_page, name="desktop_session_error"),
     path("support/", support_request),
     path("request-demo/", demo_request),
     path("contact-sales/", sales_support_request),
@@ -125,6 +132,10 @@ v1_api_and_json_patterns = [
         POST=start_card_update_stripe_session_for_realm_upgrade,
     ),
     rest_path("billing/event/status", GET=event_status),
+    # Desktop session authentication endpoints
+    rest_path("desktop-session/generate", POST=generate_desktop_session_token_view),
+    rest_path("desktop-session/validate", POST=validate_desktop_session_view),
+    rest_path("desktop-session/consume", POST=consume_desktop_session_view),
 ]
 
 landing_page_urls = [

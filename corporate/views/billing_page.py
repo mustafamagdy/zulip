@@ -11,6 +11,12 @@ from corporate.lib.decorator import (
     authenticated_remote_realm_management_endpoint,
     authenticated_remote_server_management_endpoint,
 )
+from corporate.lib.desktop_auth import (
+    consume_desktop_session,
+    is_desktop_session_request,
+    set_desktop_session_cookie,
+    clear_desktop_session_cookie,
+)
 from corporate.models.customers import get_customer_by_realm
 from corporate.models.plans import CustomerPlan, get_current_plan_by_customer
 from zerver.decorator import process_as_post, require_billing_access, zulip_login_required
@@ -39,6 +45,42 @@ ALLOWED_PLANS_API_STATUS_VALUES = [
 ]
 
 
+def handle_desktop_session_auth(request: HttpRequest) -> tuple[UserProfile | None, dict[str, Any] | None]:
+    """
+    Handle desktop session authentication for billing pages.
+
+    Returns:
+        tuple: (user_profile, session_data) if desktop session is valid, (None, None) otherwise
+    """
+    if not is_desktop_session_request(request):
+        return None, None
+
+    desktop_token = request.GET.get('desktop_session_token')
+    if not desktop_token:
+        return None, None
+
+    # Consume the desktop session token (single-use)
+    session_data = consume_desktop_session(desktop_token)
+    if session_data is None:
+        return None, None
+
+    # Get user profile from session data
+    try:
+        user_id = session_data.get("user_id")
+        if user_id is None:
+            return None, None
+
+        user_profile = UserProfile.objects.get(id=user_id, is_active=True)
+        return user_profile, session_data
+
+    except UserProfile.DoesNotExist:
+        billing_logger.error(
+            "Desktop session token references non-existent user ID: %s",
+            user_id,
+        )
+        return None, None
+
+
 @zulip_login_required
 @typed_endpoint
 def billing_page(
@@ -48,20 +90,41 @@ def billing_page(
 ) -> HttpResponse:
     from corporate.lib.stripe import RealmBillingSession
 
+    # Handle desktop session authentication
+    desktop_user, desktop_session_data = handle_desktop_session_auth(request)
+
     user = request.user
     assert user.is_authenticated
 
+    # If desktop session was used, validate that it matches the authenticated user
+    if desktop_user and desktop_user.id != user.id:
+        billing_logger.warning(
+            "Desktop session token user %s does not match authenticated user %s",
+            desktop_user.id,
+            user.id,
+        )
+        error_url = reverse("desktop_session_error") + "?error=session_mismatch"
+        return HttpResponseRedirect(error_url)
+
     billing_session = RealmBillingSession(user=user, realm=user.realm)
+
+    # Prepare response
+    response = None
+    desktop_context = {"is_desktop_session": bool(desktop_session_data)}
 
     context: dict[str, Any] = {
         "admin_access": user.has_billing_access,
         "has_active_plan": False,
         "org_name": billing_session.org_name(),
         "billing_base_url": "",
+        **desktop_context,
     }
 
     if not user.has_billing_access:
-        return render(request, "corporate/billing/billing.html", context=context)
+        response = render(request, "corporate/billing/billing.html", context=context)
+        if desktop_session_data:
+            set_desktop_session_cookie(response, desktop_session_data)
+        return response
 
     if user.realm.plan_type == user.realm.PLAN_TYPE_STANDARD_FREE:
         return HttpResponseRedirect(reverse("sponsorship_request"))
@@ -87,7 +150,10 @@ def billing_page(
         context.update(main_context)
         context["success_message"] = success_message
 
-    return render(request, "corporate/billing/billing.html", context=context)
+    response = render(request, "corporate/billing/billing.html", context=context)
+    if desktop_session_data:
+        set_desktop_session_cookie(response, desktop_session_data)
+    return response
 
 
 @typed_endpoint
