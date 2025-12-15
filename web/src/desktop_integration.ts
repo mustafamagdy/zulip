@@ -105,3 +105,103 @@ export function initialize(): void {
         });
     });
 }
+
+export async function openBillingWithDesktopAuth(billingUrl: string): Promise<void> {
+    /**
+     * Open billing page with desktop session authentication.
+     *
+     * This function generates a desktop session token and appends it to the billing URL
+     * to provide secure access without requiring additional login.
+     *
+     * @param billingUrl - The base billing URL to open
+     */
+    if (electron_bridge === undefined) {
+        // If not in desktop app, open normally
+        window.open(billingUrl, "_blank", "noopener,noreferrer");
+        return;
+    }
+
+    try {
+        // Generate desktop session token
+        const tokenResponse = await channel.post({
+            url: "/json/desktop-session/generate",
+            data: {},
+        });
+
+        const tokenData = z
+            .object({
+                result: z.literal("success"),
+                desktop_session_token: z.string(),
+            })
+            .parse(tokenResponse);
+
+        // Append token to billing URL
+        const separator = billingUrl.includes("?") ? "&" : "?";
+        const authenticatedUrl = `${billingUrl}${separator}desktop_session_token=${tokenData.desktop_session_token}`;
+
+        // Open URL with desktop authentication
+        window.open(authenticatedUrl, "_blank", "noopener,noreferrer");
+
+    } catch (error) {
+        console.error("Failed to generate desktop session token:", error);
+
+        // Fallback to opening without token
+        feedback_widget.show({
+            populate($container) {
+                $container.text(
+                    $t({
+                        defaultMessage: "Unable to authenticate for billing access. Opening regular billing page.",
+                    })
+                );
+            },
+            title_text: $t({defaultMessage: "Authentication Error"}),
+        });
+
+        window.open(billingUrl, "_blank", "noopener,noreferrer");
+    }
+}
+
+export function setupDesktopBillingHandlers(): void {
+    /**
+     * Set up click handlers for billing links that should use desktop authentication.
+     *
+     * This function should be called during page initialization to enhance billing links
+     * with desktop session authentication when running in the desktop app.
+     */
+    if (electron_bridge === undefined) {
+        return;
+    }
+
+    // Enhance billing links with desktop authentication
+    $(document).on("click", "a[href*='/billing/'], a[href*='/plans/'], a[href*='/upgrade/']", async (event) => {
+        const $link = $(event.currentTarget);
+        const href = $link.attr("href");
+
+        if (!href || $link.data("desktop-enhanced")) {
+            return; // Skip if no href or already enhanced
+        }
+
+        // Mark as enhanced to avoid double-processing
+        $link.data("desktop-enhanced", "true");
+
+        // Only handle external billing URLs, not same-page navigation
+        if (href.startsWith("http") || href.startsWith("/")) {
+            event.preventDefault();
+
+            // Convert relative URLs to absolute
+            const fullUrl = href.startsWith("http") ? href : window.location.origin + href;
+
+            await openBillingWithDesktopAuth(fullUrl);
+        }
+    });
+
+    // Handle special desktop billing buttons
+    $(document).on("click", "[data-desktop-billing]", async (event) => {
+        event.preventDefault();
+
+        const billingUrl = $(event.currentTarget).data("desktop-billing") as string;
+        if (billingUrl) {
+            await openBillingWithDesktopAuth(billingUrl);
+        }
+    });
+}
