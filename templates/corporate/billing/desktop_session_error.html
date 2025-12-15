@@ -1,0 +1,128 @@
+{% extends "zerver/portico.html" %}
+
+{% block title %}
+<title>Desktop session error | Zulip</title>
+{% endblock %}
+
+{% block portico_content %}
+<div class="app portico-page">
+    <div class="app-main portico-page-container center-block flex full-page account-creation new-style">
+        <div class="inline-block">
+            <div class="get-started">
+                <h1>Desktop session authentication error</h1>
+            </div>
+            <div class="white-box">
+                <div class="error-icon">
+                    <i class="fa fa-exclamation-triangle"></i>
+                </div>
+                <p class="error-message">
+                    {{ error_message }}
+                </p>
+
+                {% if error_code == "invalid_token" %}
+                <div class="error-details">
+                    <p>
+                        This can happen if:
+                    </p>
+                    <ul>
+                        <li>The desktop session link has expired (desktop session tokens are valid for 5 minutes)</li>
+                        <li>The link has already been used</li>
+                        <li>The link was copied incorrectly</li>
+                    </ul>
+                </div>
+                {% endif %}
+
+                {% if error_code == "session_mismatch" %}
+                <div class="error-details">
+                    <p>
+                        There was a mismatch between the desktop session and your current account.
+                        Please make sure you're logged in to the correct account.
+                    </p>
+                </div>
+                {% endif %}
+
+                {% if error_code == "no_billing_access" %}
+                <div class="error-details">
+                    <p>
+                        Only organization administrators can access billing features.
+                        Please contact your organization's administrator if you need billing access.
+                    </p>
+                </div>
+                {% endif %}
+
+                <div class="error-actions">
+                    {% if show_retry_button %}
+                    <a href="#" onclick="window.history.back(); return false;" class="button">
+                        <i class="fa fa-arrow-left"></i>
+                        Go back and try again
+                    </a>
+                    {% endif %}
+
+                    <a href="/billing/" class="button button-primary">
+                        <i class="fa fa-credit-card"></i>
+                        Go to billing page
+                    </a>
+
+                    {% if error_code != "no_billing_access" %}
+                    <p class="alternative-action">
+                        If you continue to experience this issue, please
+                        <a href="/help/contact-support">contact support</a>.
+                    </p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.error-icon {
+    text-align: center;
+    margin: 20px 0;
+    font-size: 48px;
+    color: #dc3545;
+}
+
+.error-message {
+    text-align: center;
+    font-size: 16px;
+    font-weight: 500;
+    margin-bottom: 20px;
+    color: #333;
+}
+
+.error-details {
+    background-color: #f8f9fa;
+    border-left: 4px solid #dc3545;
+    padding: 15px;
+    margin: 20px 0;
+    border-radius: 4px;
+}
+
+.error-details ul {
+    margin: 10px 0;
+    padding-left: 20px;
+}
+
+.error-details li {
+    margin: 5px 0;
+}
+
+.error-actions {
+    text-align: center;
+    margin-top: 30px;
+}
+
+.error-actions .button {
+    margin: 5px 10px;
+    display: inline-block;
+    min-width: 150px;
+}
+
+.alternative-action {
+    margin-top: 20px;
+    font-size: 14px;
+    color: #666;
+}
+</style>
+{% endblock %}
