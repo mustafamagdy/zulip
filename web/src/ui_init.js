@@ -110,10 +110,12 @@ import * as reload_setup from "./reload_setup.ts";
 import * as reminders_overlay_ui from "./reminders_overlay_ui.ts";
 import * as resize_handler from "./resize_handler.ts";
 import * as saved_snippets from "./saved_snippets.ts";
+import * as window_setup from "./window_setup.ts";
 import * as scheduled_messages from "./scheduled_messages.ts";
 import * as scheduled_messages_overlay_ui from "./scheduled_messages_overlay_ui.ts";
 import * as scheduled_messages_ui from "./scheduled_messages_ui.ts";
 import * as scroll_bar from "./scroll_bar.ts";
+import * as scroll_handlers from "./scroll_handlers.ts";
 import * as scroll_util from "./scroll_util.ts";
 import * as search from "./search.ts";
 import * as server_events from "./server_events.js";
@@ -235,97 +237,13 @@ export function initialize_kitchen_sink_stuff() {
     //      for lots of miscellaneous setup.  Almost all of
     //      the code here can probably be moved to more
     //      specific-purpose modules like message_viewport.ts.
+    //      Partial refactoring: moved scroll and window setup to dedicated modules.
 
-    const throttled_mousewheelhandler = _.throttle((_e, delta) => {
-        if (!narrow_state.is_message_feed_visible()) {
-            // Since this function is called with a delay, it's
-            // possible that message list was hidden before we reached here.
-            return;
-        }
-
-        // Most of the mouse wheel's work will be handled by the
-        // scroll handler, but when we're at the top or bottom of the
-        // page, the pointer may still need to move.
-
-        if (delta < 0 && message_viewport.at_rendered_top()) {
-            navigate.up();
-        } else if (delta > 0 && message_viewport.at_rendered_bottom()) {
-            navigate.down();
-        }
-
-        message_viewport.set_last_movement_direction(delta);
-    }, 50);
-
-    message_viewport.$scroll_container.on("wheel", (e) => {
-        const delta = e.originalEvent.deltaY;
-        if (
-            !popovers.any_active() &&
-            !overlays.any_active() &&
-            !modals.any_active() &&
-            narrow_state.is_message_feed_visible()
-        ) {
-            // In the message view, we use a throttled mousewheel handler.
-            throttled_mousewheelhandler(e, delta);
-        }
-        // If in a modal, we neither handle the event nor
-        // preventDefault, allowing the modal to scroll normally.
-    });
-
-    $(window).on("resize", _.throttle(resize_handler.handler, 50));
-
-    // Scrolling in overlays. input boxes, and other elements that
-    // explicitly scroll should not scroll the main view.  Stop
-    // propagation in all cases.  Also, ignore the event if the
-    // element is already at the top or bottom.  Otherwise we get a
-    // new scroll event on the parent (?).
-    $(".overlay-scroll-container, .scrolling_list, input, textarea").on("wheel", function (e) {
-        const $self = scroll_util.get_scroll_element($(this));
-        const scroll = $self.scrollTop();
-        const delta = e.originalEvent.deltaY;
-
-        // The -1 fudge factor is important here due to rounding errors.  Better
-        // to err on the side of not scrolling.
-        const max_scroll = $self.prop("scrollHeight") - $self.innerHeight() - 1;
-
-        e.stopPropagation();
-        if ((delta < 0 && scroll <= 0) || (delta > 0 && scroll >= max_scroll)) {
-            e.preventDefault();
-        }
-    });
-
-    // Ignore wheel events in the compose area which weren't already handled above.
-    $("#compose").on("wheel", (e) => {
-        // Except for the compose banners or formatting buttons,
-        // which still need scroll events.
-        if (
-            $(e.target).closest("#compose_banners, #message-formatting-controls-container").length >
-            0
-        ) {
-            return;
-        }
-        e.stopPropagation();
-        e.preventDefault();
-    });
-
-    // A little hackish, because it doesn't seem to totally get us the
-    // exact right width for the compose box, but, close enough for now.
-    resize_handler.handler();
-
-    if (page_params.is_spectator) {
-        $("body").addClass("spectator-view");
-    }
-
-    if (user_settings.high_contrast_mode) {
-        $("body").addClass("high-contrast");
-    }
-
-    $(window).on("blur", () => {
-        $(document.body).addClass("window_blurred");
-    });
-
-    $(window).on("focus", () => {
-        $(document.body).removeClass("window_blurred");
-    });
+    // Initialize scroll and window handling using dedicated modules
+    scroll_handlers.initialize_mousewheel_handler();
+    scroll_handlers.initialize_overlay_scroll_handlers();
+    window_setup.initialize_window_handlers();
+    window_setup.initialize_body_classes();
 
     $(document).on("message_selected.zulip", (event) => {
         if (message_lists.current === undefined || message_lists.current !== event.msg_list) {
