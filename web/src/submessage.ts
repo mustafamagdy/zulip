@@ -81,10 +81,34 @@ export function get_message_events(message: Message): SubmessageEvents | undefin
 }
 
 export function process_widget_rows_in_list(list: MessageList | undefined): void {
+    if (!list) {
+        return;
+    }
+
+    // Process messages that already have widget event handlers
     for (const message_id of widgetize.widget_event_handlers.keys()) {
-        const $row = list?.get_row(message_id);
+        const $row = list.get_row(message_id);
         if ($row && $row.length > 0) {
             process_submessages({message_id, $row});
+        }
+    }
+
+    // Also process all messages in the current view that might contain widgets
+    // but haven't been activated yet. We identify potential widget messages
+    // by checking if they have submessages.
+    const all_messages = list.all_messages();
+    for (const message of all_messages) {
+        // Skip if this message already has a widget handler (processed above)
+        if (widgetize.widget_event_handlers.has(message.id)) {
+            continue;
+        }
+
+        // Check if this message has submessages, which indicates it might be a widget
+        if (message.submessages && message.submessages.length > 0) {
+            const $row = list.get_row(message.id);
+            if ($row && $row.length > 0) {
+                process_submessages({message_id: message.id, $row});
+            }
         }
     }
 }
