@@ -3,7 +3,6 @@ import assert from "minimalistic-assert";
 import render_input_pill from "../templates/input_pill.hbs";
 
 import * as blueslip from "./blueslip.ts";
-import type {EmojiRenderingDetails} from "./emoji.ts";
 import * as group_permission_settings from "./group_permission_settings.ts";
 import type {InputPillConfig, InputPillContainer} from "./input_pill.ts";
 import * as input_pill from "./input_pill.ts";
@@ -15,6 +14,7 @@ import type {
     GroupSettingPillContainer,
 } from "./typeahead_helper.ts";
 import * as user_status from "./user_status.ts";
+import type {UserStatusEmojiInfo} from "./user_status.ts";
 
 // This will be used for pills for things like composing
 // direct messages or adding users to a stream/group.
@@ -26,7 +26,7 @@ export type UserPill = {
     full_name: string;
     img_src?: string;
     deactivated?: boolean;
-    status_emoji_info?: (EmojiRenderingDetails & {emoji_alt_code?: boolean}) | undefined; // TODO: Move this in user_status.js
+    status_emoji_info?: UserStatusEmojiInfo | undefined;
     should_add_guest_user_indicator?: boolean;
     is_bot?: boolean;
 };
